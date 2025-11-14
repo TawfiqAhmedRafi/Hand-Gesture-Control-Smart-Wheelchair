@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Voice Controlled Car — Blynk</title>
+    <meta name="viewport"
+     content="width=device-width,initial-scale=1" />
+    <style>
+      body {
+        font-family: system-ui, Arial;
+        background: #0f1720;
+        color: #e6eef8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        margin: 0;
+      }
+      .card {
+        width: 450px;
+        background: #0b1220;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        color: #7ee787;
+      }
+      p.small {
+        margin: 6px 0;
+        color: #9fb3c8;
+        font-size: 13px;
+      }
+      button {
+        background: #1f8cff;
+        color: white;
+        border: 0;
+        padding: 10px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: all 0.3s;
+      }
+      button.stop {
+        background: #ff6b6b;
+        margin-left: 8px;
+      }
+      #status {
+        margin-top: 12px;
+        padding: 10px;
+        border-radius: 8px;
+        background: #06202e;
+        color: #cfefff;
+      }
+      #transcript {
+        margin-top: 10px;
+        min-height: 38px;
+        padding: 8px;
+        border-radius: 8px;
+        background: #05121a;
+        color: #dff6ff;
+        font-size: 15px;
+      }
+      .small-note {
+        margin-top: 10px;
+        font-size: 12px;
+        color: #8eaac0;
+      }
+      select {
+        padding: 6px;
+        border-radius: 6px;
+        border: 1px solid #1f2d3a;
+        background: #07131b;
+        color: #dff6ff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>🎙 Voice Controlled Car (Blynk)</h1>
+      <p class="small">
+        Say commands in English or Bangla. Bangla supports both script &
+        phonetics.
+      </p>
+
+      <div style="display: flex; gap: 8px; margin-top: 8px">
+        <button id="btnStart">Start Listening</button>
+        <button id="btnStop" class="stop">Stop</button>
+        <div style="margin-left: auto">
+          <label style="font-size: 12px; color: #9fb3c8">Language</label><br />
+          <select id="langSel">
+            <option value="en-US">English</option>
+            <option value="bn-BD">Bangla</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="status">Status: <b id="stText">Idle</b></div>
+      <div id="transcript">
+        Transcript: <span id="interim"></span><span id="final"></span>
+      </div>
+      <p class="small-note">
+        Works best in Chrome (mic permission required). Speak clearly.
+      </p>
+    </div>
+
+    <script>
+      const BLYNK_TOKEN = "OCKPeaZFypkHXWOig3dMHNH4hTUwoV99";
+      const SEND_STOP_AFTER_MS = 1500;
+      const DEBOUNCE_MS = 800;
+
+      let recognition = null,
+        listening = false,
+        lastSent = { cmd: null, time: 0 },
+        stopTimeout = null;
+      let currentLang = "bn-BD";
+      const stText = document.getElementById("stText");
+      const interimEl = document.getElementById("interim");
+      const finalEl = document.getElementById("final");
+      const langSel = document.getElementById("langSel");
+      const btnStart = document.getElementById("btnStart");
+
+      function sendToBlynk(vpin, value) {
+        const url = 
+        `https://blynk.cloud/external/api/update?token=${BLYNK_TOKEN}&${vpin}=${value}`;
+        fetch(url).catch((e) => console.warn("Blynk error:", e));
+        console.log("Blynk:", vpin, value);
+      }
+
+      function normalize(text) {
+        return text.toLowerCase().trim();
+      }
+
+      function parseCommand(text) {
+        if (!text) return null;
+        const s = normalize(text);
+
+        let forward = [],
+          back = [],
+          left = [],
+          right = [],
+          stop = [];
+
+        if (currentLang === "en-US") {
+          forward = ["forward", "go"];
+          back = ["back", "reverse"];
+          left = ["left"];
+          right = ["right"];
+          stop = ["stop", "off", "pause"];
+        } else {
+          forward = [
+            "forward",
+            "go",
+            "samne",
+            "shamne",
+            "samne jao",
+            "shamne jao",
+            "age jao",
+            "age",
+
+          ];
+          back = [
+            "back",
+            "reverse",
+            "pichhone",
+            "pichone",
+            "pichu",
+            "ulta",
+            "pichhone jao",
+          
+          ];
+          left = [
+            "left",
+            "bame",
+            "bam",
+            "bamdike",
+            "bame jao",
+         
+          ];
+          right = [
+            "right",
+            "dane",
+            "daney",
+            "dan dike",
+            "dane jao"
+          ];
+          stop = [
+            "stop",
+            "thamo",
+            "thammo",
+            "thamu",
+            "bondho",
+            "off",
+            "pause",
+            "tham",
+
+          ];
+        }
+
+        const check = (arr) => arr.some((w) => s.includes(w));
+        if (check(forward)) return "forward";
+        if (check(back)) return "backward";
+        if (check(left)) return "left";
+        if (check(right)) return "right";
+        if (check(stop)) return "stop";
+        return null;
+      }
+
+      function sendCommand(cmd) {
+        if (!cmd) return;
+        const now = Date.now();
+        if (lastSent.cmd === cmd && now - lastSent.time < DEBOUNCE_MS) return;
+
+        // Reset all controls first
+        ["V1", "V2", "V3", "V4"].forEach((p) => sendToBlynk(p, 0));
+
+        if (cmd === "forward") sendToBlynk("V1", 1);
+        else if (cmd === "backward") sendToBlynk("V2", 1);
+        else if (cmd === "left") sendToBlynk("V3", 1);
+        else if (cmd === "right") sendToBlynk("V4", 1);
+
+        stText.innerText = `Sent: ${cmd}`;
+        lastSent = { cmd, time: now };
+
+        if (stopTimeout) clearTimeout(stopTimeout);
+        if (cmd === "left" || cmd === "right") {
+          stopTimeout = setTimeout(() => {
+            ["V3", "V4"].forEach((p) => sendToBlynk(p, 0));
+            stText.innerText = "Auto-stopped (turn complete)";
+            lastSent = { cmd: "stop", time: Date.now() };
+          }, 1000);
+        }
+      }
+
+      function initRecognition() {
+        const SR = window.SpeechRecognition 
+        || window.webkitSpeechRecognition;
+        if (!SR) {
+          alert("SpeechRecognition not supported! Use Chrome.");
+          return null;
+        }
+        const recog = new SR();
+        recog.continuous = true;
+        recog.interimResults = true;
+        recog.lang = currentLang;
+
+        recog.onstart = () => {
+          listening = true;
+          stText.innerText = "Listening…";
+          btnStart.innerText = "Listening…";
+          btnStart.style.background = "#34d399"; // green
+        };
+
+        recog.onerror = (e) => {
+          stText.innerText = "Error: " + e.error;
+        };
+
+        recog.onresult = (e) => {
+          let interim = "",
+            final = "";
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) final += r[0].transcript + " ";
+            else interim += r[0].transcript + " ";
+          }
+          interimEl.innerText = interim;
+          finalEl.innerText = final;
+          if (final.trim()) {
+            const cmd = parseCommand(final.trim());
+            if (cmd) sendCommand(cmd);
+            else stText.innerText = 
+            `Heard: "${final.trim()}" — not mapped`;
+            finalEl.innerText = "";
+          }
+        };
+
+        recog.onend = () => {
+          listening = false;
+          stText.innerText = "Restarting…";
+          btnStart.innerText = "Start Listening";
+          btnStart.style.background = "#1f8cff"; // original blue
+          setTimeout(() => {
+            try {
+              recog.start();
+            } catch (e) {}
+          }, 400);
+        };
+
+        return recog;
+      }
+
+      document.getElementById("btnStart").onclick = () => {
+        if (!recognition) recognition = initRecognition();
+        if (recognition)
+          try {
+            recognition.start();
+          } catch (e) {}
+      };
+
+      document.getElementById("btnStop").onclick = () => {
+        if (recognition) {
+          try {
+            recognition.onend = null;
+            recognition.stop();
+          } catch (e) {}
+          recognition = null;
+        }
+        listening = false;
+        stText.innerText = "Stopped";
+        interimEl.innerText = "";
+        finalEl.innerText = "";
+        btnStart.innerText = "Start Listening";
+        btnStart.style.background = "#1f8cff";
+        ["V1", "V2", "V3", "V4"]
+        .forEach((p) => sendToBlynk(p, 0));
+      };
+
+      langSel.onchange = () => {
+        currentLang = langSel.value;
+        if (recognition) {
+          try {
+            recognition.onend = null;
+            recognition.stop();
+          } catch (e) {}
+          recognition = null;
+        }
+        stText.innerText = `Language set: ${currentLang}`;
+      };
+
+      stText.innerText = "Ready — press Start";
+    </script>
+  </body>
+</html>
