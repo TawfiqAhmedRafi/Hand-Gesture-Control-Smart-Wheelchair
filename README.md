@@ -2,8 +2,8 @@
 *A Multi-Modal IoT-Enabled Assistive Mobility System*
 
 <p align="center">
-  <img src="figure/hand.jpg" width="300"/>
-  <img src="figure/chair.jpg" width="300"/>
+  <img src="figures/hand.jpg" width="300"/>
+  <img src="figures/chair.jpg" width="300"/>
 </p>
 
 ---
@@ -87,13 +87,7 @@ It also includes **rear obstacle detection**, **auto-stop safety**, and **health
 
 ---
 
-## 📡 System Architecture
 
-<p align="center">
-  <img src="figure/systemBlockDiagram.png" width="700"/>
-</p>
-
----
 
 ## 🧩 How the System Works
 
@@ -134,18 +128,18 @@ It also includes **rear obstacle detection**, **auto-stop safety**, and **health
 
 ### 📟 Transmitter PCB  
 <p align="center">
-  <img src="figure/transmitterbottom.png" width="500"/>
+  <img src="figures/transmitterbottom.png" width="500"/>
 </p>
 
 ### 🚜 Receiver PCB  
 <p align="center">
-  <img src="figure/receiverbottom.png" width="500"/>
+  <img src="figures/receiverbottom.png" width="500"/>
 </p>
 
 ---
 
 ## 🎬 Working Video
-[![Watch Video](figure/Thumbnail.png)](figure/workingVideo.mp4)
+[![Watch Video](figures/Thumbnail.png)](figures/workingVideo.mp4)
 
 ## 📄 Project Report
 [Hand Gesture Controlled Smart Wheelchair Report (PDF)](wheelchair.pdf)
